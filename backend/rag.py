@@ -84,3 +84,7 @@ def retrieve_relevant_policies(query: str, top_k: int = 2) -> list[dict]:
         })
 
     return retrieved
+
+if __name__ == "__main__":
+    count = ingest_policies(force_reload=True)
+    print(f"Indexed {count} policies into ChromaDB at '{CHROMA_DB_PATH}'.")
