@@ -2,10 +2,28 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Debug backend.agents",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend.agents",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+    {
       "name": "Debug RAG test",
       "type": "debugpy",
       "request": "launch",
       "module": "tests.rag_test",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Debug Ollama check",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "tests.check_ollama",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true
