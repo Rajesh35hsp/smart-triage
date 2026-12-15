@@ -1,0 +1,38 @@
+[
+  {
+    "id": "POL-001",
+    "title": "Damaged or Defective Electronics Replacement",
+    "category": "damaged_item",
+    "content": "Customers reporting damaged, broken, or defective electronics within 14 days of delivery qualify for an immediate free replacement or full refund. For items under $300 USD, no return shipping is required before dispatching the replacement."
+  },
+  {
+    "id": "POL-002",
+    "title": "Standard 30-Day Return Window",
+    "category": "refund_request",
+    "content": "Standard tier customers may request a refund within 30 calendar days of the delivery date. Requests submitted after 30 days since delivery are ineligible for automatic refunds and must be declined or escalated for manual manager review."
+  },
+  {
+    "id": "POL-003",
+    "title": "VIP Customer Extended Protection & Priority SLA",
+    "category": "vip_exception",
+    "content": "VIP tier customers (10 or more lifetime orders) receive a 60-day return and replacement window, waived restocking fees, and mandatory priority escalation if their sentiment score is 7 or higher."
+  },
+  {
+    "id": "POL-004",
+    "title": "Late Delivery & Transit Delay Compensation",
+    "category": "late_delivery",
+    "content": "If an order in transit is delayed by 5 or more business days past its estimated arrival, the customer is eligible for a $20 store credit or free expedited reshipment upon request. Full refunds for in-transit items require Tier-2 escalation."
+  },
+  {
+    "id": "POL-005",
+    "title": "High-Value Order Verification (> $500)",
+    "category": "escalation_rule",
+    "content": "Any refund or replacement claim exceeding $500 USD cannot be auto-approved by automated systems and must be routed to the Tier-2 Support Queue for fraud and serial-number verification."
+  },
+  {
+    "id": "POL-006",
+    "title": "Missing Order ID Handling",
+    "category": "general_inquiry",
+    "content": "If a customer contacts support without providing a valid order ID, agents must politely ask for the order number or registered email address before issuing any account-specific resolution."
+  }
+]
