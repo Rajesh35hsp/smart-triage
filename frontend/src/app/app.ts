@@ -77,8 +77,7 @@ export class App implements OnInit {
           });
         },
         (res) => this.result.set(res),
-        (errMsg) => this.errorMessage.set(errMsg)
-      );
+        (errMsg) => this.errorMessage.set(errMsg),
       );
     } catch (err: any) {
       this.errorMessage.set(err?.message ?? 'Unexpected error calling triage API.');

@@ -61,7 +61,7 @@ def get_openai_client(log: Optional[Callable[[str], None]] = None) -> OpenAI:
         return client
 
     # 2. Cold start: trigger a 1-token warmup call in a background thread
-    log(f"Ollama loading '{FAST_MODEL}' into GPU/RAM (waiting up to 5 mins)...")
+    log(f"Ollama loading '{FAST_MODEL}' into GPU/RAM. Cold start will take 2 mins ...")
     warmup_error: list[Exception] = []
 
     def _warm_model() -> None:
