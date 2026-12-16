@@ -66,9 +66,19 @@ export class App implements OnInit {
     try {
       await this.triageService.streamTriage(
         text,
-        (logMsg) => this.liveLogs.update((prev) => [...prev, logMsg]),
+        (logMsg) => {
+          this.liveLogs.update((prev) => {
+            if (logMsg === '.' && prev.length > 0) {
+              const updated = [...prev];
+              updated[updated.length - 1] += '.';
+              return updated;
+            }
+            return [...prev, logMsg];
+          });
+        },
         (res) => this.result.set(res),
-        (errMsg) => this.errorMessage.set(errMsg),
+        (errMsg) => this.errorMessage.set(errMsg)
+      );
       );
     } catch (err: any) {
       this.errorMessage.set(err?.message ?? 'Unexpected error calling triage API.');

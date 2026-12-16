@@ -1,9 +1,11 @@
 import json
 import os
+import threading
 import uuid
 from typing import Callable, Optional
 from dotenv import load_dotenv
 from openai import OpenAI, api_key
+import urllib
 
 from backend.schemas import (
     TicketIntake,
@@ -24,11 +26,71 @@ FAST_MODEL = os.getenv("FAST_MODEL", "llama3.2:latest")
 REASONING_MODEL = os.getenv("REASONING_MODEL", "llama3.2:latest")
 
 
-def get_openai_client() -> OpenAI:
-    """Initializes the OpenAI-compatible client pointed at Ollama."""
-    api_key = os.getenv("OPENAI_API_KEY", "ollama")
-    return OpenAI(base_url=OLLAMA_BASE_URL, api_key=api_key)
+# def get_openai_client() -> OpenAI:
+#     """Initializes the OpenAI-compatible client pointed at Ollama."""
+#     api_key = os.getenv("OPENAI_API_KEY", "ollama")
+#     return OpenAI(base_url=OLLAMA_BASE_URL, api_key=api_key)
 
+def get_openai_client(log: Optional[Callable[[str], None]] = None) -> OpenAI:
+    """Initializes the OpenAI client and logs '.' every 1s (up to 5 mins) while Ollama loads."""
+    api_key = os.getenv("OPENAI_API_KEY", "ollama")
+    client = OpenAI(
+        base_url=OLLAMA_BASE_URL,
+        api_key=api_key,
+        timeout=300.0,
+        max_retries=1,
+    )
+
+    if not log:
+        return client
+
+    ollama_root = OLLAMA_BASE_URL.removesuffix("/v1").rstrip("/")
+    log(f"Connecting to LLM endpoint ({OLLAMA_BASE_URL})...")
+
+    # 1. Quick check to see if the model is already warm in memory
+    is_warm = False
+    try:
+        with urllib.request.urlopen(f"{ollama_root}/api/ps", timeout=3) as resp:
+            running = json.loads(resp.read().decode("utf-8")).get("models", [])
+            is_warm = any(FAST_MODEL in m.get("name", "") for m in running)
+    except Exception:
+        pass
+
+    if is_warm:
+        log(f"Ollama ready: '{FAST_MODEL}' is already warm in memory.")
+        return client
+
+    # 2. Cold start: trigger a 1-token warmup call in a background thread
+    log(f"Ollama loading '{FAST_MODEL}' into GPU/RAM (waiting up to 5 mins)...")
+    warmup_error: list[Exception] = []
+
+    def _warm_model() -> None:
+        try:
+            client.chat.completions.create(
+                model=FAST_MODEL,
+                messages=[{"role": "user", "content": "hi"}],
+                max_tokens=1,
+            )
+        except Exception as exc:
+            warmup_error.append(exc)
+
+    worker = threading.Thread(target=_warm_model, daemon=True)
+    worker.start()
+
+    # 3. Poll every 1 second for up to 300 seconds (5 minutes) and emit "."
+    for _ in range(300):
+        worker.join(timeout=1.0)
+        if not worker.is_alive():
+            break
+        log(".")
+
+    if worker.is_alive():
+        raise TimeoutError(f"Ollama did not finish loading '{FAST_MODEL}' within 5 minutes.")
+    if warmup_error:
+        raise warmup_error[0]
+
+    log(f"Ollama ready: '{FAST_MODEL}' loaded into memory!")
+    return client
 
 
 # ---------------------------------------------------------------------------
@@ -246,9 +308,10 @@ def run_triage_pipeline(
         if on_log:
             on_log(message)
 
-    client = get_openai_client()
+    
     ticket_id = f"TKT-{uuid.uuid4().hex[:6].upper()}"
     log(f"[{ticket_id}] Starting SmartTriage pipeline...")
+    client = get_openai_client(log=log)
 
     # Step 1: Structured Intake Parsing
     log("Agent 1 (Intake Parser): Extracting structured schema via Pydantic...")
