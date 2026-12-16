@@ -1,4 +1,4 @@
-# SmartTriage AI — End-to-End Multi-Agent Support & SLA Router
+# SmartTriage AI — AI copilot for customer support
 
 A full-stack AI engineering reference implementation demonstrating how to combine **Pydantic Structured Outputs**, **LLM Tool Calling**, **Direct ChromaDB RAG**, a **Multi-Agent Ensemble**, **FastAPI (REST + SSE streaming)**, an **Angular Signals UI**, and **Modal Serverless GPU hosting with Ollama (`llama3.2:latest`)** into a single deployable application.
 
@@ -95,14 +95,16 @@ smart-triage/
 ## 3. Prerequisites & Local Setup (Windows / Linux / macOS)
 
 ### Prerequisites
-* **Python 3.12** (recommended for pre-built `chromadb` and `onnxruntime` wheels)
-* **Node.js 20+** & npm (for Angular CLI build)
-* **[Ollama](https://ollama.com/)** installed locally with `llama3.2:latest`:
+
+- **Python 3.12** (recommended for pre-built `chromadb` and `onnxruntime` wheels)
+- **Node.js 20+** & npm (for Angular CLI build)
+- **[Ollama](https://ollama.com/)** installed locally with `llama3.2:latest`:
   ```bash
   ollama pull llama3.2:latest
   ```
 
 ### Step 1: Python Environment Setup
+
 ```powershell
 # Clone and enter repository
 git clone <your-repo-url>
@@ -117,6 +119,7 @@ pip install -r requirements.txt
 ```
 
 **`requirements.txt`:**
+
 ```text
 fastapi
 uvicorn
@@ -128,46 +131,57 @@ modal
 ```
 
 ### Step 2: Configure `.env`
+
 Create a `.env` file in the repository root:
+
 ```env
 OPENAI_API_KEY=ollama
 OLLAMA_BASE_URL=http://localhost:11434/v1
 FAST_MODEL=llama3.2:latest
 REASONING_MODEL=llama3.2:latest
 ```
-*(To switch to OpenAI cloud models later, set `OPENAI_API_KEY=sk-...`, remove `OLLAMA_BASE_URL`, and set `FAST_MODEL=gpt-4o-mini` and `REASONING_MODEL=gpt-4o`.)*
+
+_(To switch to OpenAI cloud models later, set `OPENAI_API_KEY=sk-...`, remove `OLLAMA_BASE_URL`, and set `FAST_MODEL=gpt-4o-mini` and `REASONING_MODEL=gpt-4o`.)_
 
 ---
 
 ## 4. Implementation Reference by Layer
 
 ### A. Pydantic Contracts (`backend/schemas.py`)
+
 Defines strict input/output types across every agent boundary:
-* `TicketIntake`: `order_id`, `customer_email`, `issue_category` (`Literal`), `sentiment_score` (`1..10`), `requested_resolution`, `summary`.
-* `ToolResults`: `order_found` (`bool`), `order_details` (`dict`), `customer_details` (`dict`).
-* `SentimentAssessment`: `urgency_score` (`1..10`), `churn_risk` (`low|medium|high`), `reasoning`.
-* `PolicyAssessment`: `compliance_score` (`1..10`), `eligible_for_auto_approval` (`bool`), `applicable_policy_id`, `reasoning`.
-* `TriageResult`: Combined payload returned by `/api/triage` and `/api/triage/stream`.
+
+- `TicketIntake`: `order_id`, `customer_email`, `issue_category` (`Literal`), `sentiment_score` (`1..10`), `requested_resolution`, `summary`.
+- `ToolResults`: `order_found` (`bool`), `order_details` (`dict`), `customer_details` (`dict`).
+- `SentimentAssessment`: `urgency_score` (`1..10`), `churn_risk` (`low|medium|high`), `reasoning`.
+- `PolicyAssessment`: `compliance_score` (`1..10`), `eligible_for_auto_approval` (`bool`), `applicable_policy_id`, `reasoning`.
+- `TriageResult`: Combined payload returned by `/api/triage` and `/api/triage/stream`.
 
 ### B. Mock Database & LLM Tool Calling (`backend/tools.py`)
+
 Contains two callable tools registered in `TOOLS_SCHEMA`:
-* `get_order_status(order_id: str) -> str`: Queries `MOCK_ORDERS` (`ORD-9821`, `ORD-7740`, `ORD-5512`) and returns item, price, delivery status, and `customer_id`.
-* `get_customer_tier(customer_id: str) -> str`: Queries `MOCK_CUSTOMERS` (`CUST-101`, `CUST-102`, `CUST-103`) and returns loyalty tier (`VIP` or `Standard`) and `lifetime_orders`.
+
+- `get_order_status(order_id: str) -> str`: Queries `MOCK_ORDERS` (`ORD-9821`, `ORD-7740`, `ORD-5512`) and returns item, price, delivery status, and `customer_id`.
+- `get_customer_tier(customer_id: str) -> str`: Queries `MOCK_CUSTOMERS` (`CUST-101`, `CUST-102`, `CUST-103`) and returns loyalty tier (`VIP` or `Standard`) and `lifetime_orders`.
 
 ### C. ChromaDB RAG Pipeline (`backend/rag.py`)
-* Reads `CHROMA_DB_PATH` (defaults to `./chroma_db` locally; overridden to `/vol/chroma_db` on Modal) and `POLICIES_PATH` (`data/policies.json`).
-* Uses `chromadb.PersistentClient` with `DefaultEmbeddingFunction()` (`all-MiniLM-L6-v2` ONNX) and cosine distance (`{"hnsw:space": "cosine"}`).
-* `ingest_policies(force_reload=False)` performs idempotent `.upsert()` on startup.
-* `retrieve_relevant_policies(query, top_k=2)` returns matching policies with normalized `similarity_score = round(max(0.0, 1.0 - distance), 3)`.
+
+- Reads `CHROMA_DB_PATH` (defaults to `./chroma_db` locally; overridden to `/vol/chroma_db` on Modal) and `POLICIES_PATH` (`data/policies.json`).
+- Uses `chromadb.PersistentClient` with `DefaultEmbeddingFunction()` (`all-MiniLM-L6-v2` ONNX) and cosine distance (`{"hnsw:space": "cosine"}`).
+- `ingest_policies(force_reload=False)` performs idempotent `.upsert()` on startup.
+- `retrieve_relevant_policies(query, top_k=2)` returns matching policies with normalized `similarity_score = round(max(0.0, 1.0 - distance), 3)`.
 
 ### D. Multi-Agent Orchestrator & Ensemble (`backend/agents.py`)
+
 `run_triage_pipeline(raw_text, on_log=None)` executes 6 sequential steps:
+
 1. **Intake Parser**: `client.beta.chat.completions.parse(..., response_format=TicketIntake)`
 2. **Tool Loop**: Iterates up to 4 turns with `tools=TOOLS_SCHEMA`, executing tool calls and appending `{"role": "tool", ...}` messages until the model completes its lookup.
 3. **RAG Retrieval**: Queries ChromaDB using `f"{intake.issue_category}: {intake.summary}"`.
 4. **Ensemble Judge A**: Evaluates emotional urgency & churn risk (`SentimentAssessment`).
 5. **Ensemble Judge B**: Audits return windows, dollar thresholds, and VIP exceptions against retrieved policies (`PolicyAssessment`).
 6. **Deterministic Aggregator & Drafter**:
+
    ```python
    final_priority = round((0.4 * sentiment_eval.urgency_score) + (0.6 * policy_eval.compliance_score), 2)
 
@@ -182,26 +196,30 @@ Contains two callable tools registered in `TOOLS_SCHEMA`:
    ```
 
 ### E. FastAPI Endpoints & Static Mount (`backend/main.py`)
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Health check returning `{"status": "ok", ...}` |
-| `GET` | `/api/samples` | Returns 4 preset test tickets for the Angular UI |
-| `POST` | `/api/triage` | Synchronous execution returning full `TriageResult` JSON |
+
+| Method | Endpoint             | Description                                                             |
+| :----- | :------------------- | :---------------------------------------------------------------------- |
+| `GET`  | `/api/health`        | Health check returning `{"status": "ok", ...}`                          |
+| `GET`  | `/api/samples`       | Returns 4 preset test tickets for the Angular UI                        |
+| `POST` | `/api/triage`        | Synchronous execution returning full `TriageResult` JSON                |
 | `POST` | `/api/triage/stream` | Streams SSE events (`{"type": "log"}` followed by `{"type": "result"}`) |
-| `GET` | `/` | Serves compiled Angular static files (`StaticFiles(..., html=True)`) |
+| `GET`  | `/`                  | Serves compiled Angular static files (`StaticFiles(..., html=True)`)    |
 
 ---
 
 ## 5. Running Locally
 
 ### Start Backend (Terminal 1)
+
 ```powershell
 .\.venv\Scripts\Activate.ps1
 uvicorn backend.main:app --reload --port 8000
 ```
-* Swagger API Docs: `http://127.0.0.1:8000/docs`
+
+- Swagger API Docs: `http://127.0.0.1:8000/docs`
 
 ### Build or Run Angular Frontend (Terminal 2)
+
 ```powershell
 cd frontend
 npm install
@@ -233,25 +251,25 @@ modal setup
 modal deploy backend/modal_app.py
 ```
 
-* **Live App URL:** `https://<your-workspace>--smart-triage.modal.run`
-* **Swagger Docs:** `https://<your-workspace>--smart-triage.modal.run/docs`
-* **Tail Live Logs:** `modal app logs smart-triage-backend`
+- **Live App URL:** `https://<your-workspace>--smart-triage.modal.run`
+- **Swagger Docs:** `https://<your-workspace>--smart-triage.modal.run/docs`
+- **Tail Live Logs:** `modal app logs smart-triage-backend`
 
 ---
 
 ## 7. Built-In Test Scenarios
 
-| Order ID | Customer & Item | Ticket Scenario | Expected Policy & Routing |
-| :--- | :--- | :--- | :--- |
-| **`ORD-9821`** | Aarav Sharma (`VIP`, 18 orders)<br>Headphones ($249.99, delivered 2d ago) | Cracked earcup reported within 14 days; needs urgent replacement | Matches `POL-001` & `POL-003` → **Auto-Refund / Replace** (or **Escalate to Tier-2** if churn risk is high) |
-| **`ORD-7740`** | Priya Nair (`Standard`, 3 orders)<br>Keyboard ($120.00, delayed 6d in transit) | Demands refund/fix for package delayed 6 business days | Matches `POL-004` → **Escalate to Tier-2** |
-| **`ORD-5512`** | Rohan Verma (`Standard`, 1 order)<br>Smart Watch ($199.00, delivered 42d ago) | Requests refund outside the 30-day return window | Matches `POL-002` → **Standard Support Queue** (`eligible_for_auto_approval: false`) |
-| *(None)* | Unknown customer | Mentions broken package without providing an order ID | Matches `POL-006` → **Standard Support Queue** (asks for order number) |
+| Order ID       | Customer & Item                                                                | Ticket Scenario                                                  | Expected Policy & Routing                                                                                   |
+| :------------- | :----------------------------------------------------------------------------- | :--------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| **`ORD-9821`** | Aarav Sharma (`VIP`, 18 orders)<br>Headphones ($249.99, delivered 2d ago)      | Cracked earcup reported within 14 days; needs urgent replacement | Matches `POL-001` & `POL-003` → **Auto-Refund / Replace** (or **Escalate to Tier-2** if churn risk is high) |
+| **`ORD-7740`** | Priya Nair (`Standard`, 3 orders)<br>Keyboard ($120.00, delayed 6d in transit) | Demands refund/fix for package delayed 6 business days           | Matches `POL-004` → **Escalate to Tier-2**                                                                  |
+| **`ORD-5512`** | Rohan Verma (`Standard`, 1 order)<br>Smart Watch ($199.00, delivered 42d ago)  | Requests refund outside the 30-day return window                 | Matches `POL-002` → **Standard Support Queue** (`eligible_for_auto_approval: false`)                        |
+| _(None)_       | Unknown customer                                                               | Mentions broken package without providing an order ID            | Matches `POL-006` → **Standard Support Queue** (asks for order number)                                      |
 
 ---
 
 ## 8. Troubleshooting Notes
 
-* **Windows `cargo` / `maturin` wheel build failure during `pip install`:** Use Python 3.12 (`py -3.12 -m venv .venv`) with unpinned package names in `requirements.txt` so `pip` installs pre-compiled Windows wheels.
-* **Modal `AttributeError: 'tokenizers.Tokenizer' object has no attribute 'enable_truncation'`:** Pin `"tokenizers==0.20.3"` inside `.pip_install(...)` in `backend/modal_app.py` so ChromaDB's default ONNX MiniLM embedder initializes cleanly on Linux.
-* **First Cold Start Latency on Modal:** The very first request after initial deployment downloads `llama3.2:latest` (~2 GB) into `/vol/ollama` (typically 30–60 seconds). Subsequent requests reuse the cached volume and stay warm for 5 minutes (`scaledown_window=300`) before scaling to zero.
+- **Windows `cargo` / `maturin` wheel build failure during `pip install`:** Use Python 3.12 (`py -3.12 -m venv .venv`) with unpinned package names in `requirements.txt` so `pip` installs pre-compiled Windows wheels.
+- **Modal `AttributeError: 'tokenizers.Tokenizer' object has no attribute 'enable_truncation'`:** Pin `"tokenizers==0.20.3"` inside `.pip_install(...)` in `backend/modal_app.py` so ChromaDB's default ONNX MiniLM embedder initializes cleanly on Linux.
+- **First Cold Start Latency on Modal:** The very first request after initial deployment downloads `llama3.2:latest` (~2 GB) into `/vol/ollama` (typically 30–60 seconds). Subsequent requests reuse the cached volume and stay warm for 5 minutes (`scaledown_window=300`) before scaling to zero.
