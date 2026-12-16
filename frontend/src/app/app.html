@@ -1,0 +1,168 @@
+<div class="page-shell">
+  <header class="topbar">
+    <div>
+      <h1>SmartTriage AI</h1>
+      <p class="subtitle">
+        Multi-Agent Support Router • Pydantic • Tool Calling • ChromaDB RAG • Ensemble
+      </p>
+    </div>
+    <span class="pill">Hosted on Modal GPU + Ollama</span>
+  </header>
+
+  <!-- Input & Preset Section -->
+  <section class="card input-card">
+    <div class="presets-row">
+      <span class="label-muted">Load Preset Ticket:</span>
+      @for (s of samples(); track s.label) {
+        <button type="button" class="chip" (click)="selectSample(s)" [disabled]="isLoading()">
+          {{ s.label }}
+        </button>
+      }
+    </div>
+
+    <textarea
+      rows="4"
+      [ngModel]="ticketText()"
+      (ngModelChange)="ticketText.set($event)"
+      placeholder="Paste customer support email or ticket message here..."
+      [disabled]="isLoading()"
+    ></textarea>
+
+    <div class="actions-row">
+      <button
+        type="button"
+        class="btn-primary"
+        (click)="submitTicket()"
+        [disabled]="isLoading() || !ticketText().trim()"
+      >
+        {{ isLoading() ? 'Running Multi-Agent Pipeline...' : 'Run SmartTriage Pipeline' }}
+      </button>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="error-banner">{{ errorMessage() }}</div>
+    }
+  </section>
+
+  <!-- Live Agent Execution Console -->
+  @if (liveLogs().length > 0) {
+    <section class="card console-card">
+      <h3>Live Agent Execution Trace (SSE Stream)</h3>
+      <div class="terminal">
+        @for (line of liveLogs(); track $index) {
+          <div class="log-line"><span class="prompt">&gt;</span> {{ line }}</div>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Structured Triage Results -->
+  @if (result(); as res) {
+    <section class="decision-banner card">
+      <div>
+        <span class="ticket-id">{{ res.ticket_id }}</span>
+        <h2>
+          Routing Decision:
+          <span class="badge" [ngClass]="badgeClass(res.routing_decision)">{{
+            res.routing_decision
+          }}</span>
+        </h2>
+      </div>
+      <div class="score-box">
+        <span class="score-label">Ensemble Priority</span>
+        <span class="score-val">{{ res.final_priority_score }} / 10</span>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <!-- 1. Pydantic Structured Output -->
+      <section class="card">
+        <h3>1. Pydantic Intake Schema</h3>
+        <ul class="kv-list">
+          <li><strong>Order ID:</strong> {{ res.intake.order_id || 'None detected' }}</li>
+          <li>
+            <strong>Category:</strong> <code>{{ res.intake.issue_category }}</code>
+          </li>
+          <li>
+            <strong>Resolution:</strong> <code>{{ res.intake.requested_resolution }}</code>
+          </li>
+          <li><strong>Raw Sentiment:</strong> {{ res.intake.sentiment_score }} / 10</li>
+          <li><strong>Summary:</strong> {{ res.intake.summary }}</li>
+        </ul>
+      </section>
+
+      <!-- 2. Tool Calling Output -->
+      <section class="card">
+        <h3>2. Tool Calling Lookup</h3>
+        @if (res.tool_results.order_found) {
+          <ul class="kv-list">
+            <li><strong>Item:</strong> {{ res.tool_results.order_details['item'] }}</li>
+            <li><strong>Amount:</strong> ${{ res.tool_results.order_details['amount_usd'] }}</li>
+            <li>
+              <strong>Status:</strong> {{ res.tool_results.order_details['status'] }} ({{
+                res.tool_results.order_details['days_since_delivery']
+              }}d since delivery)
+            </li>
+            <li>
+              <strong>Customer:</strong> {{ res.tool_results.customer_details['name'] }} (<strong>{{
+                res.tool_results.customer_details['tier']
+              }}</strong>
+              • {{ res.tool_results.customer_details['lifetime_orders'] }} orders)
+            </li>
+          </ul>
+        } @else {
+          <p class="label-muted">No matching order record found in database.</p>
+        }
+      </section>
+
+      <!-- 3. ChromaDB RAG Policies -->
+      <section class="card">
+        <h3>3. ChromaDB RAG Retrieved Policies</h3>
+        @for (pol of res.retrieved_policies; track pol.policy_id) {
+          <div class="policy-item">
+            <div class="policy-head">
+              <strong>{{ pol.policy_id }} — {{ pol.title }}</strong>
+              <span class="sim-tag"
+                >Match: {{ pol.similarity_score * 100 | number: '1.0-0' }}%</span
+              >
+            </div>
+            <p>{{ pol.content }}</p>
+          </div>
+        }
+      </section>
+
+      <!-- 4. Multi-Model Ensemble Breakdown -->
+      <section class="card">
+        <h3>4. Ensemble Judge Breakdown</h3>
+        <div class="judge-box">
+          <strong
+            >Judge A (Urgency & Churn): {{ res.sentiment_assessment.urgency_score }}/10 ({{
+              res.sentiment_assessment.churn_risk
+            }}
+            risk)</strong
+          >
+          <p>{{ res.sentiment_assessment.reasoning }}</p>
+        </div>
+        <div class="judge-box">
+          <strong
+            >Judge B (Policy Audit — {{ res.policy_assessment.applicable_policy_id }}):
+            {{ res.policy_assessment.compliance_score }}/10 • Auto-Approve:
+            {{ res.policy_assessment.eligible_for_auto_approval ? 'Yes' : 'No' }}</strong
+          >
+          <p>{{ res.policy_assessment.reasoning }}</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Drafted Customer Reply -->
+    <section class="card reply-card">
+      <div class="reply-header">
+        <h3>Drafted Customer Response</h3>
+        <button type="button" class="chip" (click)="copyReply()">
+          {{ copied() ? 'Copied!' : 'Copy Reply' }}
+        </button>
+      </div>
+      <pre class="reply-body">{{ res.drafted_reply }}</pre>
+    </section>
+  }
+</div>

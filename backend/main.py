@@ -12,6 +12,11 @@ from backend.agents import run_triage_pipeline
 from backend.rag import ingest_policies
 from backend.schemas import TriageResult
 
+import os
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, StreamingResponse
+
 
 # Seed ChromaDB automatically when the FastAPI app boots up
 @asynccontextmanager
@@ -119,3 +124,14 @@ async def triage_ticket_stream(request: TicketRequest):
             yield f"data: {json.dumps(item)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+# Serve compiled Angular static files if present
+FRONTEND_DIR = Path(
+    os.getenv(
+        "FRONTEND_DIR",
+        str(Path(__file__).resolve().parent.parent / "frontend" / "dist" / "frontend" / "browser"),
+    )
+)
+
+if FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

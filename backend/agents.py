@@ -18,31 +18,17 @@ from backend.rag import retrieve_relevant_policies
 # Load environment variables from .env for local execution
 load_dotenv()
 
-# Model configuration (two distinct models for the ensemble)
-FAST_MODEL = os.getenv("FAST_MODEL", "gpt-4o-mini")
-REASONING_MODEL = os.getenv("REASONING_MODEL", "gpt-4o")
+# Model configuration (defaults to your local/container Ollama instance)
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
+FAST_MODEL = os.getenv("FAST_MODEL", "llama3.2:latest")
+REASONING_MODEL = os.getenv("REASONING_MODEL", "llama3.2:latest")
 
 
 def get_openai_client() -> OpenAI:
-    """Initializes the OpenAI client using OPENAI_API_KEY from env or Modal Secret."""
-    # api_key = os.getenv("OPENAI_API_KEY")
-    # if not api_key:
-    #     raise ValueError("OPENAI_API_KEY is missing. Set it in .env locally or as a Modal Secret.")
+    """Initializes the OpenAI-compatible client pointed at Ollama."""
+    api_key = os.getenv("OPENAI_API_KEY", "ollama")
+    return OpenAI(base_url=OLLAMA_BASE_URL, api_key=api_key)
 
-    OLLAMA_BASE_URL = os.getenv('OLLAMA_BASE_URL')
-    # models to use for the ollama client, e.g. MODEL_LLAMA, MODEL_DEEPSEEK
-    MODEL_LLAMA = os.getenv('MODEL_LLAMA')
-    MODEL_DEEPSEEK = os.getenv('MODEL_DEEPSEEK')
- 
-    # create an ollama client
-    ollama = OpenAI(base_url=OLLAMA_BASE_URL, api_key='ollama')
-        
-
-    ## Example usage of the ollama client
-    # response = ollama.chat.completions.create(model=MODEL_DEEPSEEK, messages=[{"role": "user", "content": "Tell me another fun fact"}])
-    # response.choices[0].message.content
-
-    return ollama 
 
 
 # ---------------------------------------------------------------------------
